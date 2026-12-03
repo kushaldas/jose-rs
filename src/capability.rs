@@ -328,32 +328,27 @@ pub fn jws_algorithms() -> Vec<Capability> {
         (
             "ML-DSA-44-ES256",
             SIGN_VERIFY,
-            "composite, draft-ietf-jose-pq-composite-sigs",
+            "composite, draft-ietf-jose-pq-composite-sigs-07",
         ),
         (
             "ML-DSA-65-ES256",
             SIGN_VERIFY,
-            "composite, draft-ietf-jose-pq-composite-sigs",
+            "composite, draft-ietf-jose-pq-composite-sigs-07",
+        ),
+        (
+            "ML-DSA-65-ES384",
+            SIGN_VERIFY,
+            "composite, draft-ietf-jose-pq-composite-sigs-07",
         ),
         (
             "ML-DSA-87-ES384",
             SIGN_VERIFY,
-            "composite, draft-ietf-jose-pq-composite-sigs",
+            "composite, draft-ietf-jose-pq-composite-sigs-07",
         ),
         (
             "ML-DSA-44-Ed25519",
             SIGN_VERIFY,
-            "composite, draft-ietf-jose-pq-composite-sigs",
-        ),
-        (
-            "ML-DSA-65-Ed25519",
-            SIGN_VERIFY,
-            "composite, draft-ietf-jose-pq-composite-sigs",
-        ),
-        (
-            "ML-DSA-87-Ed448",
-            SIGN_VERIFY,
-            "composite, draft-ietf-jose-pq-composite-sigs",
+            "composite, draft-ietf-jose-pq-composite-sigs-07",
         ),
     ];
     #[cfg(not(feature = "post-quantum"))]
@@ -363,10 +358,9 @@ pub fn jws_algorithms() -> Vec<Capability> {
         ("ML-DSA-87", &[], "FIPS 204"),
         ("ML-DSA-44-ES256", &[], "composite"),
         ("ML-DSA-65-ES256", &[], "composite"),
+        ("ML-DSA-65-ES384", &[], "composite"),
         ("ML-DSA-87-ES384", &[], "composite"),
         ("ML-DSA-44-Ed25519", &[], "composite"),
-        ("ML-DSA-65-Ed25519", &[], "composite"),
-        ("ML-DSA-87-Ed448", &[], "composite"),
     ];
     for (identifier, operations, note) in pq {
         rows.push(Capability {
@@ -541,10 +535,8 @@ pub fn jwe_algorithms() -> Vec<Capability> {
 /// Availability of a post-quantum identifier in this build.
 ///
 /// The shape of this function is the point: availability is a statement about *this* build, and it
-/// is checked by performing the operation. (`ML-DSA-87-Ed448` was the case that proved it — the
-/// table guessed "recognized, unsupported" on the theory that the backend has no standalone
-/// Ed448, and the executable test answered by signing and verifying successfully. The composite
-/// carries Ed448 internally; standalone Ed448 is also supported, in its own row.)
+/// is checked by performing every advertised operation rather than inferred from identifier
+/// parsing or backend metadata.
 #[cfg(feature = "post-quantum")]
 fn pq_availability(_identifier: &str) -> Availability {
     Availability::Supported

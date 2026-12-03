@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "jose-rs"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -582,9 +582,9 @@ dependencies = [
 
 [[package]]
 name = "kryptering"
-version = "0.7.1"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db2e58c8139fb2f8bb08b842e89b8d952c88aeeecbd8d3030aa9fa0d91e89512"
+checksum = "0020ee19b05a7666f732d87916935fc331fc3ff589c479f33ddf3582fa868e14"
 dependencies = [
  "aes",
  "aes-gcm",

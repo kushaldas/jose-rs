@@ -49,13 +49,11 @@ fn all_jws_variants() -> Vec<JwsAlgorithm> {
         #[cfg(feature = "post-quantum")]
         JwsAlgorithm::MlDsa65Es256,
         #[cfg(feature = "post-quantum")]
+        JwsAlgorithm::MlDsa65Es384,
+        #[cfg(feature = "post-quantum")]
         JwsAlgorithm::MlDsa87Es384,
         #[cfg(feature = "post-quantum")]
         JwsAlgorithm::MlDsa44Ed25519,
-        #[cfg(feature = "post-quantum")]
-        JwsAlgorithm::MlDsa65Ed25519,
-        #[cfg(feature = "post-quantum")]
-        JwsAlgorithm::MlDsa87Ed448,
         #[cfg(feature = "deprecated")]
         JwsAlgorithm::None,
     ]
@@ -153,21 +151,16 @@ fn key_for_jws(alg: &str) -> Result<Jwk, JoseError> {
             jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa65Es256)?
         }
         #[cfg(feature = "post-quantum")]
+        "ML-DSA-65-ES384" => {
+            jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa65Es384)?
+        }
+        #[cfg(feature = "post-quantum")]
         "ML-DSA-87-ES384" => {
             jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa87Es384)?
         }
         #[cfg(feature = "post-quantum")]
         "ML-DSA-44-Ed25519" => {
             jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa44Ed25519)?
-        }
-        #[cfg(feature = "post-quantum")]
-        "ML-DSA-65-Ed25519" => {
-            jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa65Ed25519)?
-        }
-        // Composite and standalone Ed448 have separate wire/key representations.
-        #[cfg(feature = "post-quantum")]
-        "ML-DSA-87-Ed448" => {
-            jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa87Ed448)?
         }
         // An identifier this test cannot build a key for is reported as a refusal rather than a
         // panic: `advertised_jws_operations_are_performed` requires a key for every row it claims

@@ -26,10 +26,10 @@ verification. Ed448 uses pure signatures with an empty context, not Ed448ph,
 and needs no post-quantum feature. X448 remains unsupported in JOSE.
 
 **JWS post-quantum signatures (opt-in)**: ML-DSA-44 / ML-DSA-65 /
-ML-DSA-87 (FIPS 204), plus the six composite algorithms from
-`draft-ietf-jose-pq-composite-sigs-03`: ML-DSA-44-ES256,
-ML-DSA-65-ES256, ML-DSA-87-ES384, ML-DSA-44-Ed25519,
-ML-DSA-65-Ed25519, and ML-DSA-87-Ed448.
+ML-DSA-87 (FIPS 204 and RFC 9964), plus the five composite algorithms from
+`draft-ietf-jose-pq-composite-sigs-07`: ML-DSA-44-ES256,
+ML-DSA-65-ES256, ML-DSA-65-ES384, ML-DSA-87-ES384, and
+ML-DSA-44-Ed25519.
 
 **JWE key management**: dir, A128KW/A192KW/A256KW, A128GCMKW/A192GCMKW/A256GCMKW, ECDH-ES and ECDH-ES+A128KW/+A192KW/+A256KW (P-256/P-384/P-521, X25519), PBES2-HS256+A128KW/PBES2-HS384+A192KW/PBES2-HS512+A256KW, RSA-OAEP-256 (`RSA-OAEP` with `--features rsa-oaep`)
 
@@ -68,7 +68,7 @@ For pure software consumers, disable the default PKCS#11 integration:
 
 ```toml
 [dependencies]
-jose-rs = { version = "0.13.1", default-features = false }
+jose-rs = { version = "0.14.0", default-features = false }
 ```
 
 
@@ -223,7 +223,7 @@ See the [examples directory](https://github.com/kushaldas/jose/tree/main/example
 - **jwt_ecdsa** -- JWT sign with ES256, verify with public key
 - **jwt_eddsa** -- JWT sign with EdDSA (Ed25519), verify with public key
 - **jwt_ml_dsa** -- JWT sign/verify with pure ML-DSA
-- **jwt_composite** -- JWT sign/verify with ML-DSA-65-Ed25519
+- **jwt_composite** -- JWT sign/verify with draft-07 ML-DSA-65-ES384
 - **jwe_aes_kw** -- JWE encrypt/decrypt with AES Key Wrap + AES-GCM
 - **jwe_rsa_oaep** -- JWE encrypt with RSA-OAEP, decrypt with private key
 - **jws_json** -- JWS flattened and general JSON serialization (multi-signature)
@@ -422,17 +422,17 @@ ML-DSA support is available behind the opt-in `post-quantum` feature:
 
 ```toml
 [dependencies]
-jose-rs = { version = "0.13.1", features = ["post-quantum"] }
+jose-rs = { version = "0.14.0", features = ["post-quantum"] }
 ```
 
 Enabling this pulls in the optional `ml-dsa` crate plus kryptering's
 post-quantum backend. The shared `pkcs8` 0.11 dependency supplies its key
 encoding. It enables pure `ML-DSA-44`, `ML-DSA-65`, and
-`ML-DSA-87`, as well as all six composite identifiers listed above.
+`ML-DSA-87`, as well as all five composite identifiers listed above.
 
 ### JWK wire format (`kty = "AKP"`)
 
-Per `draft-ietf-cose-dilithium`, ML-DSA keys use the new `"AKP"`
+Per RFC 9964, ML-DSA keys use the `"AKP"`
 ("Algorithm Key Pair") key type with two base64url members:
 
 - `pub` — the raw FIPS 204 encoded public key (1312 / 1952 / 2592 bytes
@@ -445,14 +445,19 @@ Per `draft-ietf-cose-dilithium`, ML-DSA keys use the new `"AKP"`
 private-component wipe. `Jwk::to_public_jwk()` strips `priv` and keeps
 `pub`, which is the correct shape for a JWK Set endpoint.
 
-Composite algorithms use the same AKP members, with raw concatenated
-encodings defined by `draft-ietf-jose-pq-composite-sigs-03`:
+Composite algorithms use the same AKP members, with concatenated encodings
+defined by `draft-ietf-jose-pq-composite-sigs-07` and RFC 10073:
 
 - `pub = ML-DSA public || traditional public`
 - `priv = 32-byte ML-DSA seed || traditional private`
 
+ECDSA public components are X9.62 uncompressed points, ECDSA private
+components are the draft's exact DER `ECPrivateKey` form, and ECDSA signature
+components are variable-length canonical DER. Draft-03 raw ECDSA components
+are rejected without fallback.
+
 The selected `alg` fixes the component algorithms, prehash, domain-separation
-label, and every aggregate length. Import rejects wrong lengths, malformed
+label, aggregate key lengths, and signature-length bounds. Import rejects wrong lengths, malformed
 traditional public keys, and private/public mismatches. Generate composite
 keys atomically so neither component is reused independently:
 
@@ -460,9 +465,9 @@ keys atomically so neither component is reused independently:
 use kryptering::CompositeMlDsaVariant;
 
 let key = jose_rs::jwk::generate_composite_mldsa(
-    CompositeMlDsaVariant::MlDsa65Ed25519,
+    CompositeMlDsaVariant::MlDsa65Es384,
 ).unwrap();
-let header = jose_rs::JoseHeader::new("ML-DSA-65-Ed25519");
+let header = jose_rs::JoseHeader::new("ML-DSA-65-ES384");
 let token = jose_rs::jws::compact::sign_with_jwk(&key, b"payload", &header).unwrap();
 let payload = jose_rs::jws::compact::verify_with_jwk(&key.to_public_jwk(), &token).unwrap();
 assert_eq!(payload, b"payload");
@@ -470,16 +475,13 @@ assert_eq!(payload, b"payload");
 
 ### Status and caveats
 
-- **Draft-spec, not yet RFC.** The authoritative spec is
-  [`draft-ietf-cose-dilithium-11`](https://datatracker.ietf.org/doc/draft-ietf-cose-dilithium/)
-  (active, submitted to IESG, expected to publish as an RFC in 2026). The
-  wire format may shift before publication — do not use this feature
-  for long-lived signed artifacts that you cannot re-issue later.
+- **Pure ML-DSA is standardized.** The AKP JWK and pure ML-DSA JOSE behavior
+  follows RFC 9964. FIPS 204 defines the signature primitive.
 
 - **Composite draft status.** Composite names and encodings follow
-  `draft-ietf-jose-pq-composite-sigs-03`. They may change before publication.
-  The ML-DSA-87-Ed448 implementation currently relies on the pinned
-  prerelease `ed448-goldilocks 0.14.0-pre.15` through kryptering.
+  `draft-ietf-jose-pq-composite-sigs-07`. They may change before publication.
+  Draft-07 replaced draft-03 semantics: rotate draft-03 ECDSA composite keys
+  and their thumbprint-derived `kid` values rather than relabeling them.
 
 - **`ml-dsa` crate history.** The RustCrypto `ml-dsa` crate shipped
   three moderate-severity advisories during its 0.1.0 release-candidate

@@ -74,7 +74,7 @@ fn zeroize_json_value(value: &mut serde_json::Value) {
 /// rendered as `<redacted>`.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Jwk {
-    /// Key type (`kty`): "RSA", "EC", "oct", "OKP"
+    /// Key type (`kty`): "RSA", "EC", "oct", "OKP", or "AKP".
     pub kty: String,
 
     /// Key use (`use`): "sig" or "enc"
@@ -135,7 +135,7 @@ pub struct Jwk {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub k: Option<String>,
 
-    // Algorithm Key Pair (AKP) parameters — draft-ietf-cose-dilithium, kty="AKP".
+    // Algorithm Key Pair (AKP) parameters from RFC 9964, kty="AKP".
     // Used for post-quantum signatures (ML-DSA). Carried only when the
     // `post-quantum` feature is enabled at the kryptering layer but kept
     // unconditionally in the struct so JWKs round-trip through the

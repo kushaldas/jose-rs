@@ -232,7 +232,7 @@ pub fn generate_direct_symmetric(enc: JweEncryption) -> Result<Jwk> {
 /// - `alg`: `"ML-DSA-44"` / `"ML-DSA-65"` / `"ML-DSA-87"` (from `variant`)
 /// - `pub`: raw FIPS 204 encoded public key bytes (base64url)
 /// - `priv`: 32-byte FIPS 204 seed (base64url) — per
-///   draft-ietf-cose-dilithium, the seed is the serialized private key.
+///   RFC 9964, the seed is the serialized private key.
 ///
 /// Delegates to [`kryptering::generate_ml_dsa`] for the actual key
 /// material so the crate keeps a single post-quantum RNG policy
@@ -248,9 +248,10 @@ pub fn generate_mldsa(variant: kryptering::MlDsaVariant) -> Result<Jwk> {
 
 /// Generate a composite ML-DSA key pair as an AKP JWK.
 ///
-/// The `pub` and `priv` members contain the aggregate raw encodings from
-/// draft-ietf-jose-pq-composite-sigs-03. Both components are generated
-/// atomically by kryptering and are bound to the selected composite variant.
+/// The `pub` and `priv` members contain the RFC 10073 aggregate encodings
+/// selected by draft-ietf-jose-pq-composite-sigs-07. Both components are
+/// generated atomically by kryptering and are bound to the selected composite
+/// variant, refusing independent component reuse.
 #[cfg(feature = "post-quantum")]
 pub fn generate_composite_mldsa(variant: kryptering::CompositeMlDsaVariant) -> Result<Jwk> {
     let sw = kryptering::generate_composite_ml_dsa(variant)?;

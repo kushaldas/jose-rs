@@ -59,42 +59,38 @@ pub enum JwsAlgorithm {
     Ed448,
     /// ECDSA using secp256k1 and SHA-256
     ES256K,
-    /// ML-DSA-44 (FIPS 204) — post-quantum digital signature (draft-ietf-cose-dilithium)
+    /// ML-DSA-44 (FIPS 204) post-quantum signature using the RFC 9964 AKP form.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-44")]
     MlDsa44,
-    /// ML-DSA-65 (FIPS 204) — post-quantum digital signature (draft-ietf-cose-dilithium)
+    /// ML-DSA-65 (FIPS 204) post-quantum signature using the RFC 9964 AKP form.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-65")]
     MlDsa65,
-    /// ML-DSA-87 (FIPS 204) — post-quantum digital signature (draft-ietf-cose-dilithium)
+    /// ML-DSA-87 (FIPS 204) post-quantum signature using the RFC 9964 AKP form.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-87")]
     MlDsa87,
-    /// Composite ML-DSA-44 and ECDSA P-256 (draft-ietf-jose-pq-composite-sigs-03)
+    /// Composite ML-DSA-44 and ECDSA P-256 from draft-ietf-jose-pq-composite-sigs-07.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-44-ES256")]
     MlDsa44Es256,
-    /// Composite ML-DSA-65 and ECDSA P-256 (draft-ietf-jose-pq-composite-sigs-03)
+    /// Composite ML-DSA-65 and ECDSA P-256 from draft-ietf-jose-pq-composite-sigs-07.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-65-ES256")]
     MlDsa65Es256,
-    /// Composite ML-DSA-87 and ECDSA P-384 (draft-ietf-jose-pq-composite-sigs-03)
+    /// Composite ML-DSA-65 and ECDSA P-384 from draft-ietf-jose-pq-composite-sigs-07.
+    #[cfg(feature = "post-quantum")]
+    #[serde(rename = "ML-DSA-65-ES384")]
+    MlDsa65Es384,
+    /// Composite ML-DSA-87 and ECDSA P-384 from draft-ietf-jose-pq-composite-sigs-07.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-87-ES384")]
     MlDsa87Es384,
-    /// Composite ML-DSA-44 and Ed25519 (draft-ietf-jose-pq-composite-sigs-03)
+    /// Composite ML-DSA-44 and Ed25519 from draft-ietf-jose-pq-composite-sigs-07.
     #[cfg(feature = "post-quantum")]
     #[serde(rename = "ML-DSA-44-Ed25519")]
     MlDsa44Ed25519,
-    /// Composite ML-DSA-65 and Ed25519 (draft-ietf-jose-pq-composite-sigs-03)
-    #[cfg(feature = "post-quantum")]
-    #[serde(rename = "ML-DSA-65-Ed25519")]
-    MlDsa65Ed25519,
-    /// Composite ML-DSA-87 and Ed448 (draft-ietf-jose-pq-composite-sigs-03)
-    #[cfg(feature = "post-quantum")]
-    #[serde(rename = "ML-DSA-87-Ed448")]
-    MlDsa87Ed448,
     /// No digital signature (DANGEROUS -- only available with the `deprecated` feature)
     #[cfg(feature = "deprecated")]
     None,
@@ -152,20 +148,16 @@ impl JwsAlgorithm {
                 kryptering::CompositeMlDsaVariant::MlDsa65Es256,
             )),
             #[cfg(feature = "post-quantum")]
+            Self::MlDsa65Es384 => Ok(SignatureAlgorithm::CompositeMlDsa(
+                kryptering::CompositeMlDsaVariant::MlDsa65Es384,
+            )),
+            #[cfg(feature = "post-quantum")]
             Self::MlDsa87Es384 => Ok(SignatureAlgorithm::CompositeMlDsa(
                 kryptering::CompositeMlDsaVariant::MlDsa87Es384,
             )),
             #[cfg(feature = "post-quantum")]
             Self::MlDsa44Ed25519 => Ok(SignatureAlgorithm::CompositeMlDsa(
                 kryptering::CompositeMlDsaVariant::MlDsa44Ed25519,
-            )),
-            #[cfg(feature = "post-quantum")]
-            Self::MlDsa65Ed25519 => Ok(SignatureAlgorithm::CompositeMlDsa(
-                kryptering::CompositeMlDsaVariant::MlDsa65Ed25519,
-            )),
-            #[cfg(feature = "post-quantum")]
-            Self::MlDsa87Ed448 => Ok(SignatureAlgorithm::CompositeMlDsa(
-                kryptering::CompositeMlDsaVariant::MlDsa87Ed448,
             )),
             #[cfg(feature = "deprecated")]
             Self::None => Err(JoseError::UnsupportedAlgorithm(
@@ -232,13 +224,11 @@ impl JwsAlgorithm {
             #[cfg(feature = "post-quantum")]
             "ML-DSA-65-ES256" => Ok(Self::MlDsa65Es256),
             #[cfg(feature = "post-quantum")]
+            "ML-DSA-65-ES384" => Ok(Self::MlDsa65Es384),
+            #[cfg(feature = "post-quantum")]
             "ML-DSA-87-ES384" => Ok(Self::MlDsa87Es384),
             #[cfg(feature = "post-quantum")]
             "ML-DSA-44-Ed25519" => Ok(Self::MlDsa44Ed25519),
-            #[cfg(feature = "post-quantum")]
-            "ML-DSA-65-Ed25519" => Ok(Self::MlDsa65Ed25519),
-            #[cfg(feature = "post-quantum")]
-            "ML-DSA-87-Ed448" => Ok(Self::MlDsa87Ed448),
             #[cfg(feature = "deprecated")]
             "none" => Ok(Self::None),
             other => Err(JoseError::UnsupportedAlgorithm(other.to_string())),
@@ -275,13 +265,11 @@ impl JwsAlgorithm {
             #[cfg(feature = "post-quantum")]
             Self::MlDsa65Es256 => "ML-DSA-65-ES256",
             #[cfg(feature = "post-quantum")]
+            Self::MlDsa65Es384 => "ML-DSA-65-ES384",
+            #[cfg(feature = "post-quantum")]
             Self::MlDsa87Es384 => "ML-DSA-87-ES384",
             #[cfg(feature = "post-quantum")]
             Self::MlDsa44Ed25519 => "ML-DSA-44-Ed25519",
-            #[cfg(feature = "post-quantum")]
-            Self::MlDsa65Ed25519 => "ML-DSA-65-Ed25519",
-            #[cfg(feature = "post-quantum")]
-            Self::MlDsa87Ed448 => "ML-DSA-87-Ed448",
             #[cfg(feature = "deprecated")]
             Self::None => "none",
         }
@@ -554,6 +542,11 @@ mod tests {
                 Variant::MlDsa65Es256,
             ),
             (
+                "ML-DSA-65-ES384",
+                JwsAlgorithm::MlDsa65Es384,
+                Variant::MlDsa65Es384,
+            ),
+            (
                 "ML-DSA-87-ES384",
                 JwsAlgorithm::MlDsa87Es384,
                 Variant::MlDsa87Es384,
@@ -562,16 +555,6 @@ mod tests {
                 "ML-DSA-44-Ed25519",
                 JwsAlgorithm::MlDsa44Ed25519,
                 Variant::MlDsa44Ed25519,
-            ),
-            (
-                "ML-DSA-65-Ed25519",
-                JwsAlgorithm::MlDsa65Ed25519,
-                Variant::MlDsa65Ed25519,
-            ),
-            (
-                "ML-DSA-87-Ed448",
-                JwsAlgorithm::MlDsa87Ed448,
-                Variant::MlDsa87Ed448,
             ),
         ];
 

@@ -11,11 +11,12 @@
 //!
 //! So each harness's input sequence is mirrored here as an ordinary function, and
 //! every seed in `fuzz/seeds/<harness>/` is pushed through it, plus deterministic
-//! mutations of it: every truncation, and every single-byte flip on inputs short
-//! enough to enumerate. That is not fuzzing — no search, no coverage feedback —
-//! but it is *execution*, and it is reproducible from the repository alone. When a
-//! nightly run does find a crash, its artifact drops into `fuzz/seeds/` as a
-//! regression fixture and this test owns it from then on.
+//! mutations of it: every truncation and every single-byte flip where enumeration
+//! is cheap, with sampled truncations for large inputs and expensive cryptographic
+//! harnesses. That is not fuzzing — no search, no coverage feedback — but it is
+//! *execution*, and it is reproducible from the repository alone. When a nightly
+//! run does find a crash, its artifact drops into `fuzz/seeds/` as a regression
+//! fixture and this test owns it from then on.
 //!
 //! # Keeping the mirrors honest
 //!
@@ -76,13 +77,18 @@ fn named_seed(harness: &str, name: &str) -> Vec<u8> {
 const TRUNCATE_EVERY_BYTE_UP_TO: usize = 4096;
 const FLIP_EVERY_BYTE_UP_TO: usize = 2048;
 
+/// Harnesses where each structurally complete mutation performs costly public-key
+/// cryptography. They retain the same deterministic boundary samples as large
+/// inputs instead of turning every feature-matrix job into a multi-minute run.
+const EXPENSIVE_MUTATION_HARNESSES: &[&str] = &["jws_verify_composite"];
+
 /// Mutations of one seed: prefixes (truncation is the most productive mutation for
 /// structured input — it turns a valid document into a length-inconsistent one),
 /// plus single-byte flips for inputs short enough to enumerate. Large seeds get
 /// structural prefixes only: the same *kinds* of cut, sampled.
-fn mutations(seed: &[u8]) -> Vec<Vec<u8>> {
+fn mutations(seed: &[u8], sample_truncations: bool) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
-    if seed.len() <= TRUNCATE_EVERY_BYTE_UP_TO {
+    if seed.len() <= TRUNCATE_EVERY_BYTE_UP_TO && !sample_truncations {
         for keep in 0..seed.len() {
             out.push(seed[..keep].to_vec());
         }
@@ -392,6 +398,21 @@ fn replay_jws_verify(bytes: &[u8]) {
     let _ = jose_rs::jws::compact::verify(verifier.as_ref(), text);
 }
 
+#[cfg(feature = "post-quantum")]
+fn replay_jws_verify_composite(bytes: &[u8]) {
+    use std::sync::OnceLock;
+
+    static KEY: OnceLock<Jwk> = OnceLock::new();
+    let key = KEY.get_or_init(|| {
+        jose_rs::jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa44Es256)
+            .expect("draft-07 composite replay key generation")
+            .to_public_jwk()
+    });
+    if let Ok(token) = std::str::from_utf8(bytes) {
+        let _ = jose_rs::jws::compact::verify_with_jwk(key, token);
+    }
+}
+
 /// The `jwe_decrypt` harness's sequence, mirrored (fixed 32-byte `dir` CEK).
 fn replay_jwe_compact(bytes: &[u8]) {
     let Ok(text) = std::str::from_utf8(bytes) else {
@@ -433,8 +454,9 @@ fn replay_jwt_unverified(bytes: &[u8]) {
 /// plaintext was released for a document that arrived from outside.
 fn drive(harness: &str, replay: fn(&[u8])) -> usize {
     let mut inputs = 0usize;
+    let sample_truncations = EXPENSIVE_MUTATION_HARNESSES.contains(&harness);
     for (name, seed) in seeds_for(harness) {
-        for input in std::iter::once(seed.clone()).chain(mutations(&seed)) {
+        for input in std::iter::once(seed.clone()).chain(mutations(&seed, sample_truncations)) {
             replay(&input);
             inputs += 1;
         }
@@ -591,6 +613,13 @@ fn replay_jws_header_corpus() {
 fn replay_jws_verify_corpus() {
     let inputs = drive("jws_verify", replay_jws_verify);
     assert!(inputs > 100, "only {inputs} inputs replayed");
+}
+
+#[cfg(feature = "post-quantum")]
+#[test]
+fn replay_jws_verify_composite_corpus() {
+    let inputs = drive("jws_verify_composite", replay_jws_verify_composite);
+    assert!(inputs > 20, "only {inputs} inputs replayed");
 }
 
 #[test]

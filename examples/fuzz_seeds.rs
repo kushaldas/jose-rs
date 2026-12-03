@@ -52,8 +52,12 @@ const DIR_KEY_BYTES: [u8; 32] = [0x5a; 32];
 /// Fixed HMAC key for JWK Set seeds; public by construction.
 const HMAC_KEY: &str = "fuzz-hmac-key-0000000000000000000000000";
 
+/// Focused Appendix A.1 vectors extracted from the reviewed draft-07 snapshot.
+const DRAFT07_JOSE_VECTORS: &str = include_str!("../tests/fixtures/composite-draft-07.json");
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let check = std::env::args().any(|arg| arg == "--check");
+    let composite_only = std::env::args().any(|arg| arg == "--composite-only");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let corpus = root.join("fuzz/seeds");
     let out = if check {
@@ -64,6 +68,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         corpus.clone()
     };
+
+    if composite_only {
+        composite_token_seeds(&out)?;
+        if !check {
+            println!("wrote draft-07 composite seeds to {}", out.display());
+            return Ok(());
+        }
+
+        let target = "jws_verify_composite";
+        let drift = diff_target_trees(&corpus, &out, target)?;
+        return finish_check(drift, &out);
+    }
 
     key_file_seeds(&root, &out)?;
     token_seeds(&out)?;
@@ -78,7 +94,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let drift = diff_trees(&corpus, &out)?;
-    let _ = fs::remove_dir_all(&out);
+    finish_check(drift, &out)
+}
+
+fn finish_check(drift: Vec<String>, generated: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = fs::remove_dir_all(generated);
     if drift.is_empty() {
         println!("fuzz seeds are up to date");
         return Ok(());
@@ -95,6 +115,18 @@ fn ed448_jwk() -> Result<Jwk, Box<dyn std::error::Error>> {
     Ok(Jwk::from_json(
         r#"{"kty":"OKP","crv":"Ed448","alg":"Ed448","x":"X9dEm1m0Yf0s54fsYWrUah2hNCSFpw4fig6nXYDpZ3jt8SR2m0bHBhvWeD3x5Q9s0foavq_oJWGA","d":"bIKlYsuAjRDWMr6JyFE-v2ySnzTd-oyfY8mWDvbjSKNSjIo_zC8ETjmj_FuUSS-PAy51SaIAmPlb"}"#,
     )?)
+}
+
+fn draft07_composite_jws() -> Result<String, Box<dyn std::error::Error>> {
+    let fixture: serde_json::Value = serde_json::from_str(DRAFT07_JOSE_VECTORS)?;
+    Ok(fixture
+        .get("vectors")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|vectors| vectors.first())
+        .and_then(|vector| vector.get("jws"))
+        .and_then(serde_json::Value::as_str)
+        .ok_or("draft-07 fixture has no first JWS")?
+        .to_owned())
 }
 
 /// Seeds for `jwk_from_pem`, `jwk_from_der`, `certificate_extract` and
@@ -332,6 +364,8 @@ fn token_seeds(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     write_seed(out, "jws_decode_header", "hs256.txt", jws.as_bytes())?;
     write_seed(out, "jws_verify", "hs256.txt", jws.as_bytes())?;
 
+    composite_token_seeds(out)?;
+
     let jwt = jose_rs::jws::compact::sign_with_jwk(&hmac, claims, &JoseHeader::new("HS256"))?;
     write_seed(out, "jwt_decode_unverified", "hs256.txt", jwt.as_bytes())?;
 
@@ -394,6 +428,39 @@ fn token_seeds(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     ] {
         write_seed(out, "base64url_decode", name, value.as_bytes())?;
     }
+    Ok(())
+}
+
+fn composite_token_seeds(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // The pinned draft-07 vector reaches aggregate splitting and canonical
+    // ECDSA DER parsing. Neighbors make the DER tag and trailing-data refusals
+    // immediate corpus edges rather than mutations libFuzzer must rediscover.
+    let composite = draft07_composite_jws()?;
+    write_seed(
+        out,
+        "jws_verify_composite",
+        "valid-draft07.txt",
+        composite.as_bytes(),
+    )?;
+    let mut parts: Vec<String> = composite.split('.').map(str::to_owned).collect();
+    let mut signature = jose_rs::base64url::decode(&parts[2])?;
+    signature[2_420] = 0x31;
+    parts[2] = jose_rs::base64url::encode(&signature);
+    write_seed(
+        out,
+        "jws_verify_composite",
+        "bad-ecdsa-der-tag.txt",
+        parts.join(".").as_bytes(),
+    )?;
+    signature[2_420] = 0x30;
+    signature.push(0);
+    parts[2] = jose_rs::base64url::encode(&signature);
+    write_seed(
+        out,
+        "jws_verify_composite",
+        "ecdsa-der-trailing-byte.txt",
+        parts.join(".").as_bytes(),
+    )?;
     Ok(())
 }
 
@@ -749,10 +816,29 @@ fn is_non_deterministic(path: &Path) -> bool {
         .is_some_and(|first| NON_DETERMINISTIC.contains(&first))
 }
 fn diff_trees(a: &Path, b: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    diff_tree_ranges(a, a, b, b)
+}
+
+fn diff_target_trees(
+    a: &Path,
+    b: &Path,
+    target: &str,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let a_target = a.join(target);
+    let b_target = b.join(target);
+    diff_tree_ranges(a, &a_target, b, &b_target)
+}
+
+fn diff_tree_ranges(
+    a_root: &Path,
+    a_dir: &Path,
+    b_root: &Path,
+    b_dir: &Path,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut left = Vec::new();
     let mut right = Vec::new();
-    collect(a, a, &mut left)?;
-    collect(b, b, &mut right)?;
+    collect(a_root, a_dir, &mut left)?;
+    collect(b_root, b_dir, &mut right)?;
     left.sort();
     right.sort();
 
@@ -815,4 +901,35 @@ fn collect(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_tree_diff_detects_modified_and_deleted_root_level_seeds() {
+        let scratch = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("fuzz-seeds-diff-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        let committed = scratch.join("committed");
+        let generated = scratch.join("generated");
+        let target = "jws_verify_composite";
+        fs::create_dir_all(committed.join(target)).unwrap();
+        fs::create_dir_all(generated.join(target)).unwrap();
+        fs::write(committed.join(target).join("modified.txt"), b"old").unwrap();
+        fs::write(generated.join(target).join("modified.txt"), b"new").unwrap();
+        fs::write(committed.join(target).join("deleted.txt"), b"seed").unwrap();
+
+        let drift = diff_target_trees(&committed, &generated, target).unwrap();
+
+        assert!(drift
+            .iter()
+            .any(|line| line == "content differs: jws_verify_composite/modified.txt"));
+        assert!(drift
+            .iter()
+            .any(|line| line == "only in fuzz/seeds: jws_verify_composite/deleted.txt"));
+        fs::remove_dir_all(scratch).unwrap();
+    }
 }

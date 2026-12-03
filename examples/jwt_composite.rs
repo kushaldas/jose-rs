@@ -1,4 +1,4 @@
-//! JWT signing and verification with ML-DSA-65-Ed25519.
+//! JWT signing and verification with draft-07 ML-DSA-65-ES384.
 //!
 //! Run: cargo run --example jwt_composite --features post-quantum
 
@@ -8,7 +8,7 @@ use kryptering::CompositeMlDsaVariant;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() -> jose_rs::Result<()> {
-    let variant = CompositeMlDsaVariant::MlDsa65Ed25519;
+    let variant = CompositeMlDsaVariant::MlDsa65Es384;
     let private_jwk = jose_rs::jwk::generate_composite_mldsa(variant)?;
     let public_jwk = private_jwk.to_public_jwk();
 
@@ -25,6 +25,13 @@ fn main() -> jose_rs::Result<()> {
 
     let header = JoseHeader::jwt(variant.name());
     let token = jose_rs::jwt::encode_with_jwk(&private_jwk, &header, &claims)?;
+    let signature_len = jose_rs::base64url::decode(
+        token
+            .rsplit('.')
+            .next()
+            .expect("a compact JWT always has a signature segment"),
+    )?
+    .len();
     let decoded = jose_rs::jwt::decode_with_jwk(
         &public_jwk,
         &token,
@@ -35,7 +42,7 @@ fn main() -> jose_rs::Result<()> {
     println!(
         "Verified {} JWT with a {}-byte aggregate signature",
         variant.name(),
-        variant.signature_len()
+        signature_len
     );
     Ok(())
 }

@@ -5,7 +5,7 @@
 //! This example generates a fresh ML-DSA-65 keypair, signs a JWT, derives
 //! the public companion via `to_public_jwk()`, and verifies the token
 //! using only the public key. It exercises the full AKP (Algorithm Key
-//! Pair) wire format per `draft-ietf-cose-dilithium`.
+//! Pair) wire format per RFC 9964.
 
 use jose_rs::jwt::{Claims, Validation};
 use jose_rs::JoseHeader;
