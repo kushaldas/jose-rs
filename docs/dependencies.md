@@ -68,7 +68,7 @@ No local primitive is added to bypass that boundary.
 | `ed25519-dalek` | 3.0.0 | Ed25519 encoding and key consistency |
 | `ecdsa` | 0.17.0 | shared ECDSA encoding |
 | `subtle` | 2.6.1 | constant-time comparison where jose-rs compares values itself |
-| `zeroize` | 1.9.1 | secret owners and intermediate buffers |
+| `zeroize` | 1.9.2 | secret owners and intermediate buffers |
 | `pem-rfc7468` | 1.0.0 | strict RFC 7468 armor |
 | `sec1` | 0.8.1 | SEC1 EC private-key parsing |
 | `ml-dsa` | 0.1.2 | optional, `post-quantum` only |
