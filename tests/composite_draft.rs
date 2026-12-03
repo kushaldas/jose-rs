@@ -155,6 +155,49 @@ fn generated_composite_jwks_sign_and_verify_for_every_variant() {
 }
 
 #[test]
+fn ecdsa_composite_rejects_malformed_der_and_corrupted_ecdsa_component() {
+    with_large_stack(|| {
+        let vector = jose_vectors()
+            .into_iter()
+            .find(|vector| vector.jwk.alg.as_deref() == Some("ML-DSA-44-ES256"))
+            .expect("draft-07 ES256 vector");
+        let public_jwk = vector.jwk.to_public_jwk();
+        assert_eq!(
+            jws::compact::verify_with_jwk(&public_jwk, &vector.jws).unwrap(),
+            PAYLOAD
+        );
+
+        let mut parts: Vec<String> = vector.jws.split('.').map(str::to_owned).collect();
+        let original = base64url::decode(&parts[2]).unwrap();
+        let ecdsa_offset = Variant::MlDsa44Es256.ml_dsa_signature_len();
+        assert_eq!(original[ecdsa_offset], 0x30, "ECDSA signature is DER");
+        let ml_dsa_component = original[..ecdsa_offset].to_vec();
+
+        let mut rejects = |signature: Vec<u8>| {
+            assert_eq!(
+                &signature[..ecdsa_offset],
+                ml_dsa_component,
+                "the ML-DSA component must remain unchanged"
+            );
+            parts[2] = base64url::encode(&signature);
+            assert!(jws::compact::verify_with_jwk(&public_jwk, &parts.join(".")).is_err());
+        };
+
+        let mut bad_tag = original.clone();
+        bad_tag[ecdsa_offset] = 0x31;
+        rejects(bad_tag);
+
+        let mut trailing_byte = original.clone();
+        trailing_byte.push(0);
+        rejects(trailing_byte);
+
+        let mut corrupted_ecdsa = original;
+        *corrupted_ecdsa.last_mut().expect("ECDSA signature byte") ^= 1;
+        rejects(corrupted_ecdsa);
+    });
+}
+
+#[test]
 fn es384_composite_exercises_detached_unencoded_general_and_jwt_paths() {
     with_large_stack(|| {
         use jose_rs::jws::json::{GeneralJwkSigner, SignaturePolicy};

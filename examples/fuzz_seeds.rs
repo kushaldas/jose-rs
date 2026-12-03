@@ -77,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         let target = "jws_verify_composite";
-        let drift = diff_trees(&corpus.join(target), &out.join(target))?;
+        let drift = diff_target_trees(&corpus, &out, target)?;
         return finish_check(drift, &out);
     }
 
@@ -816,10 +816,29 @@ fn is_non_deterministic(path: &Path) -> bool {
         .is_some_and(|first| NON_DETERMINISTIC.contains(&first))
 }
 fn diff_trees(a: &Path, b: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    diff_tree_ranges(a, a, b, b)
+}
+
+fn diff_target_trees(
+    a: &Path,
+    b: &Path,
+    target: &str,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let a_target = a.join(target);
+    let b_target = b.join(target);
+    diff_tree_ranges(a, &a_target, b, &b_target)
+}
+
+fn diff_tree_ranges(
+    a_root: &Path,
+    a_dir: &Path,
+    b_root: &Path,
+    b_dir: &Path,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut left = Vec::new();
     let mut right = Vec::new();
-    collect(a, a, &mut left)?;
-    collect(b, b, &mut right)?;
+    collect(a_root, a_dir, &mut left)?;
+    collect(b_root, b_dir, &mut right)?;
     left.sort();
     right.sort();
 
@@ -882,4 +901,35 @@ fn collect(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_tree_diff_detects_modified_and_deleted_root_level_seeds() {
+        let scratch = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("fuzz-seeds-diff-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        let committed = scratch.join("committed");
+        let generated = scratch.join("generated");
+        let target = "jws_verify_composite";
+        fs::create_dir_all(committed.join(target)).unwrap();
+        fs::create_dir_all(generated.join(target)).unwrap();
+        fs::write(committed.join(target).join("modified.txt"), b"old").unwrap();
+        fs::write(generated.join(target).join("modified.txt"), b"new").unwrap();
+        fs::write(committed.join(target).join("deleted.txt"), b"seed").unwrap();
+
+        let drift = diff_target_trees(&committed, &generated, target).unwrap();
+
+        assert!(drift
+            .iter()
+            .any(|line| line == "content differs: jws_verify_composite/modified.txt"));
+        assert!(drift
+            .iter()
+            .any(|line| line == "only in fuzz/seeds: jws_verify_composite/deleted.txt"));
+        fs::remove_dir_all(scratch).unwrap();
+    }
 }
