@@ -207,18 +207,15 @@ fn gen_key(alg: &str, enc: Option<&str>, crv: Option<&str>) -> Result<()> {
         "ML-DSA-65-ES256" => {
             jose_rs::jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa65Es256)?
         }
+        "ML-DSA-65-ES384" => {
+            jose_rs::jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa65Es384)?
+        }
         "ML-DSA-87-ES384" => {
             jose_rs::jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa87Es384)?
         }
         "ML-DSA-44-Ed25519" => jose_rs::jwk::generate_composite_mldsa(
             kryptering::CompositeMlDsaVariant::MlDsa44Ed25519,
         )?,
-        "ML-DSA-65-Ed25519" => jose_rs::jwk::generate_composite_mldsa(
-            kryptering::CompositeMlDsaVariant::MlDsa65Ed25519,
-        )?,
-        "ML-DSA-87-Ed448" => {
-            jose_rs::jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa87Ed448)?
-        }
         "EdDSA" | "Ed25519" => set_alg(jose_rs::jwk::generate_ed25519()?, alg),
         "Ed448" => set_alg(jose_rs::jwk::generate_ed448()?, alg),
         // RSA generation for the PEM checks: an RSA key is the one family whose PKCS#8

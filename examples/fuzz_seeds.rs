@@ -54,6 +54,7 @@ const HMAC_KEY: &str = "fuzz-hmac-key-0000000000000000000000000";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let check = std::env::args().any(|arg| arg == "--check");
+    let composite_only = std::env::args().any(|arg| arg == "--composite-only");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let corpus = root.join("fuzz/seeds");
     let out = if check {
@@ -64,6 +65,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         corpus.clone()
     };
+
+    if composite_only {
+        composite_token_seeds(&out)?;
+        println!("wrote draft-07 composite seeds to {}", out.display());
+        return Ok(());
+    }
 
     key_file_seeds(&root, &out)?;
     token_seeds(&out)?;
@@ -95,6 +102,45 @@ fn ed448_jwk() -> Result<Jwk, Box<dyn std::error::Error>> {
     Ok(Jwk::from_json(
         r#"{"kty":"OKP","crv":"Ed448","alg":"Ed448","x":"X9dEm1m0Yf0s54fsYWrUah2hNCSFpw4fig6nXYDpZ3jt8SR2m0bHBhvWeD3x5Q9s0foavq_oJWGA","d":"bIKlYsuAjRDWMr6JyFE-v2ySnzTd-oyfY8mWDvbjSKNSjIo_zC8ETjmj_FuUSS-PAy51SaIAmPlb"}"#,
     )?)
+}
+
+fn draft07_composite_jws() -> Result<String, Box<dyn std::error::Error>> {
+    let draft = include_str!("../specs/draft-ietf-jose-pq-composite-sigs-07.html");
+    let jose = draft
+        .split_once("<section id=\"appendix-A.1\">")
+        .ok_or("draft-07 JOSE appendix is missing")?
+        .1;
+    let figure = jose
+        .split_once("<pre>")
+        .ok_or("draft-07 first JOSE figure is missing")?
+        .1
+        .split_once("</pre>")
+        .ok_or("draft-07 first JOSE figure is incomplete")?
+        .0;
+    let figure = &figure[figure.find('{').ok_or("draft-07 figure has no JSON")?..];
+    let mut object = String::new();
+    let mut continuation = false;
+    for raw_line in figure.lines() {
+        let line = if continuation {
+            raw_line.trim_start()
+        } else {
+            raw_line
+        };
+        if let Some(prefix) = line.strip_suffix('\\') {
+            object.push_str(prefix);
+            continuation = true;
+        } else {
+            object.push_str(line);
+            object.push('\n');
+            continuation = false;
+        }
+    }
+    let vector: serde_json::Value = serde_json::from_str(&object)?;
+    Ok(vector
+        .get("jws")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("draft-07 figure has no JWS")?
+        .to_owned())
 }
 
 /// Seeds for `jwk_from_pem`, `jwk_from_der`, `certificate_extract` and
@@ -332,6 +378,8 @@ fn token_seeds(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     write_seed(out, "jws_decode_header", "hs256.txt", jws.as_bytes())?;
     write_seed(out, "jws_verify", "hs256.txt", jws.as_bytes())?;
 
+    composite_token_seeds(out)?;
+
     let jwt = jose_rs::jws::compact::sign_with_jwk(&hmac, claims, &JoseHeader::new("HS256"))?;
     write_seed(out, "jwt_decode_unverified", "hs256.txt", jwt.as_bytes())?;
 
@@ -394,6 +442,39 @@ fn token_seeds(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     ] {
         write_seed(out, "base64url_decode", name, value.as_bytes())?;
     }
+    Ok(())
+}
+
+fn composite_token_seeds(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // The pinned draft-07 vector reaches aggregate splitting and canonical
+    // ECDSA DER parsing. Neighbors make the DER tag and trailing-data refusals
+    // immediate corpus edges rather than mutations libFuzzer must rediscover.
+    let composite = draft07_composite_jws()?;
+    write_seed(
+        out,
+        "jws_verify_composite",
+        "valid-draft07.txt",
+        composite.as_bytes(),
+    )?;
+    let mut parts: Vec<String> = composite.split('.').map(str::to_owned).collect();
+    let mut signature = jose_rs::base64url::decode(&parts[2])?;
+    signature[2_420] = 0x31;
+    parts[2] = jose_rs::base64url::encode(&signature);
+    write_seed(
+        out,
+        "jws_verify_composite",
+        "bad-ecdsa-der-tag.txt",
+        parts.join(".").as_bytes(),
+    )?;
+    signature[2_420] = 0x30;
+    signature.push(0);
+    parts[2] = jose_rs::base64url::encode(&signature);
+    write_seed(
+        out,
+        "jws_verify_composite",
+        "ecdsa-der-trailing-byte.txt",
+        parts.join(".").as_bytes(),
+    )?;
     Ok(())
 }
 

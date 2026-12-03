@@ -54,3 +54,4 @@ history.
 | [0048](0048-pbes2-timing-is-advisory.md) | PBES2 timing ratios are advisory | Accepted; supersedes part of 0035 |
 | [0049](0049-algorithm-from-str.md) | Parse algorithm identifiers through FromStr | Accepted |
 | [0050](0050-opt-in-rsa-oaep.md) | Opt in to RSA-OAEP independently | Accepted |
+| [0051](0051-draft-07-composite-signatures.md) | Draft-07 composite signatures replace draft-03 | Accepted |

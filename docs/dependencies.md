@@ -24,20 +24,23 @@ below against `Cargo.toml`, `Cargo.lock`, and `.cargo/audit.toml`.
 
 | Crate | Locked | Requested as | Role |
 |---|---:|---|---|
-| `kryptering` | 0.7.1 | `0.7.1`, `default-features = false`, `features = ["rustcrypto"]` | primitives, opaque keys, PKCS#11 integration, and provider policy |
+| `kryptering` | 0.8.0 | crates.io `0.8.0`, `default-features = false`, `features = ["rustcrypto"]` | primitives, opaque keys, PKCS#11 integration, and provider policy |
 
-Kryptering 0.7 moved its RustCrypto provider to one coordinated trait family and added
-Ed448, X448, secp256k1, and Brainpool primitives. A backend capability is not automatic
+Kryptering 0.8 retains the coordinated RustCrypto trait family from 0.7 and adds the
+five draft-07 composite variants, strict RFC 10073 aggregate encodings, and variable
+ECDSA signature bounds. It also provides Ed448, X448, secp256k1, and Brainpool
+primitives. A backend capability is not automatic
 JOSE authorization: each still needs wire-format integration, JWK conversion,
 policy, interop, and negative tests. Ed448 is integrated in 0.12.0; the remaining
 curves are not exposed by the JOSE operation paths.
 
 | Plan item | Backend state | jose-rs state |
 |---|---|---|
-| A0 standalone Ed448 | available in Kryptering 0.7 | supported in 0.12.0 (ADR 0043) |
-| A1 ES256K / secp256k1 | available in Kryptering 0.7 | recognized and refused by name |
-| A2 Brainpool curves | available in Kryptering 0.7 | no accepted JOSE integration |
-| X448 agreement | available in Kryptering 0.7 | no accepted JWK/JWE integration |
+| A0 standalone Ed448 | available in Kryptering 0.8 | supported in 0.12.0 (ADR 0043) |
+| A1 ES256K / secp256k1 | available in Kryptering 0.8 | recognized and refused by name |
+| A2 Brainpool curves | available in Kryptering 0.8 | no accepted JOSE integration |
+| X448 agreement | available in Kryptering 0.8 | no accepted JWK/JWE integration |
+| Draft-07 composites | available in Kryptering 0.8 | five algorithms supported behind `post-quantum` (ADR 0051) |
 
 No local primitive is added to bypass that boundary.
 
@@ -62,7 +65,7 @@ No local primitive is added to bypass that boundary.
 | `aes`, `cbc` | 0.9.4 / 0.2.1 | AES-CBC-HMAC content modes |
 | `hmac`, `sha2`, `digest` | 0.13.0 / 0.11.1 / 0.11.3 | HMAC content modes, PBES2, and Concat KDF |
 | `getrandom` | 0.4.3 | OS entropy and the RustCrypto 0.10 RNG traits |
-| `rsa` | 0.10.0 | RSA key validation/encoding; stable release matches Kryptering 0.7.1 |
+| `rsa` | 0.10.0 | RSA key validation/encoding; stable release matches Kryptering 0.8.0 |
 | `pkcs8` | 0.11.0 | PKCS#8 import/export and the encrypted-key allow-list |
 | `p256`, `p384`, `p521` | 0.14.0 / 0.14.0 / 0.14.0 | NIST curves with ECDSA and PKCS#8 |
 | `ed25519-dalek` | 3.0.0 | Ed25519 encoding and key consistency |
@@ -78,7 +81,7 @@ fuzzer remains its own package.
 
 ## Duplicated trait-version families
 
-Kryptering 0.7 satisfies the prerequisite ADR 0036 recorded. The direct and backend
+Kryptering 0.8 satisfies the prerequisite ADR 0036 recorded. The direct and backend
 paths now share `digest` 0.11, `signature` 3, `elliptic-curve` 0.14, `ecdsa` 0.17,
 `pkcs8` 0.11, `rsa` 0.10.0, `hmac` 0.13, `sha2` 0.11, `aes-gcm` 0.11,
 `aes` 0.9, `cbc` 0.2, and `rand_core` 0.10. The old 0.10/0.11 and 0.13/0.14 splits are
@@ -94,7 +97,7 @@ integers use the `crypto-bigint` types re-exported by the stable `rsa` release.
   PBES2/PBKDF2/HMAC-SHA2/AES-CBC is reachable; the legacy schemes are not.
 - `base64` is used only through the URL-safe, unpadded engine.
 - `deprecated` is opt-in and gates RSA1_5 and RSA-OAEP-SHA1.
-- New Kryptering 0.7 curve/algorithm variants stay behind jose-rs conversion refusals;
+- New Kryptering 0.8 curve/algorithm variants stay behind jose-rs conversion refusals;
   a backend addition does not widen a caller's allow-list.
 
 ## Advisory posture
@@ -104,11 +107,11 @@ in the patched range (`>=0.10.0`) for
 [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html).
 The underlying RSA private-operation fix applies to signing and decryption.
 Older ADRs describe the advisory state when those decisions were accepted.
-Kryptering 0.7 also removed `rand` 0.8 and `num-bigint-dig`, closing the
+Kryptering 0.8 also keeps `rand` 0.8 and `num-bigint-dig` absent, closing the
 dependency path implicated by RUSTSEC-2026-0097. Every advisory or warning
 fails `cargo audit --deny warnings`.
 
-Ed448 uses the already locked kryptering 0.7.1 RustCrypto implementation.
+Ed448 uses the locked kryptering 0.8.0 RustCrypto implementation.
 JOSE only encodes/decodes RFC 8410 envelopes with existing `pkcs8` 0.11 /
 `der` 0.8 / `spki` 0.8 dependencies. There is no new primitive dependency,
 trait-family split, MSRV increase, or crypto dependency lockfile change.

@@ -58,10 +58,18 @@ fn respect_compile_time_feature_gates() {
         );
     }
     #[cfg(feature = "post-quantum")]
-    assert_eq!(
-        "ML-DSA-44".parse::<JwsAlgorithm>().unwrap(),
-        JwsAlgorithm::MlDsa44
-    );
+    {
+        assert_eq!(
+            "ML-DSA-44".parse::<JwsAlgorithm>().unwrap(),
+            JwsAlgorithm::MlDsa44
+        );
+        assert_eq!(
+            "ML-DSA-65-ES384".parse::<JwsAlgorithm>().unwrap(),
+            JwsAlgorithm::MlDsa65Es384
+        );
+        assert_unsupported::<JwsAlgorithm>("ML-DSA-65-Ed25519");
+        assert_unsupported::<JwsAlgorithm>("ML-DSA-87-Ed448");
+    }
     #[cfg(not(feature = "post-quantum"))]
     assert_unsupported::<JwsAlgorithm>("ML-DSA-44");
 }

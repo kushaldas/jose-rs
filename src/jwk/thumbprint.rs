@@ -111,7 +111,7 @@ pub fn thumbprint(jwk: &Jwk, hash: ThumbprintHash) -> Result<String> {
             required.insert("kty", "OKP");
             required.insert("x", x);
         }
-        // draft-ietf-cose-dilithium: AKP thumbprint canonicalises
+        // RFC 9964: AKP thumbprints canonicalise
         // {alg, kty, pub} in lexicographic order. Unlike the other key
         // types, `alg` is required because AKP is generic across
         // post-quantum algorithms and `alg` is what distinguishes them.

@@ -5,7 +5,7 @@ use jose_rs::{base64url, jws, JoseHeader, JwsAlgorithm};
 use kryptering::CompositeMlDsaVariant as Variant;
 use serde::Deserialize;
 
-const DRAFT: &str = include_str!("../rfcs/draft-ietf-jose-pq-composite-sigs-03.txt");
+const DRAFT: &str = include_str!("../specs/draft-ietf-jose-pq-composite-sigs-07.html");
 const PAYLOAD: &[u8] = b"It's a dangerous business, Frodo, going out your door.";
 
 #[derive(Deserialize)]
@@ -18,49 +18,54 @@ fn variant(name: &str) -> Variant {
     match name {
         "ML-DSA-44-ES256" => Variant::MlDsa44Es256,
         "ML-DSA-65-ES256" => Variant::MlDsa65Es256,
+        "ML-DSA-65-ES384" => Variant::MlDsa65Es384,
         "ML-DSA-87-ES384" => Variant::MlDsa87Es384,
         "ML-DSA-44-Ed25519" => Variant::MlDsa44Ed25519,
-        "ML-DSA-65-Ed25519" => Variant::MlDsa65Ed25519,
-        "ML-DSA-87-Ed448" => Variant::MlDsa87Ed448,
         other => panic!("unexpected draft algorithm: {other}"),
     }
 }
 
+fn unfold_rfc8792(text: &str) -> String {
+    let text = &text[text.find('{').expect("JSON object in appendix figure")..];
+    let mut unfolded = String::new();
+    let mut continuation = false;
+    for raw_line in text.lines() {
+        let line = if continuation {
+            raw_line.trim_start()
+        } else {
+            raw_line
+        };
+        if let Some(prefix) = line.strip_suffix('\\') {
+            unfolded.push_str(prefix);
+            continuation = true;
+        } else {
+            unfolded.push_str(line);
+            unfolded.push('\n');
+            continuation = false;
+        }
+    }
+    unfolded
+}
+
 fn jose_vectors() -> Vec<DraftJoseVector> {
     let section = DRAFT
-        .rsplit_once("A.1.  JOSE")
+        .split_once("<section id=\"appendix-A.1\">")
         .expect("JOSE appendix")
         .1
-        .split_once("A.2.  COSE")
+        .split_once("<section id=\"appendix-A.2\">")
         .expect("COSE appendix")
         .0;
-    let marker = "{\n  \"mldsa_seed\"";
     let mut remaining = section;
     let mut vectors = Vec::new();
 
-    while let Some(offset) = remaining.find(marker) {
-        let object = &remaining[offset..];
-        let mut depth = 0usize;
-        let mut end = None;
-        for (index, byte) in object.bytes().enumerate() {
-            match byte {
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        end = Some(index + 1);
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let end = end.expect("complete appendix JSON object");
-        vectors.push(serde_json::from_str(&object[..end]).expect("valid appendix JSON"));
-        remaining = &object[end..];
+    while let Some((_, after_pre)) = remaining.split_once("<pre>") {
+        let (figure, after_figure) = after_pre.split_once("</pre>").expect("complete figure");
+        let object = unfold_rfc8792(figure);
+        vectors.push(serde_json::from_str(&object).expect("valid appendix JSON"));
+        remaining = after_figure;
     }
 
-    assert_eq!(vectors.len(), 6, "all six JOSE examples must be found");
+    assert_eq!(vectors.len(), 5, "all five JOSE examples must be found");
     vectors
 }
 
@@ -103,9 +108,12 @@ fn appendix_a_jose_vectors_verify_and_roundtrip() {
             );
 
             let signature = vector.jws.rsplit('.').next().expect("signature segment");
-            assert_eq!(
-                base64url::decode(signature).unwrap().len(),
-                variant.signature_len()
+            let signature_len = base64url::decode(signature).unwrap().len();
+            let (minimum, maximum) = variant.signature_len_bounds();
+            assert!(
+                (minimum..=maximum).contains(&signature_len),
+                "{} signature length is outside draft-07 bounds",
+                variant.name()
             );
 
             let public_jwk = vector.jwk.to_public_jwk();
@@ -152,13 +160,97 @@ fn generated_composite_jwks_sign_and_verify_for_every_variant() {
                     .len(),
                 variant.public_key_len()
             );
-            assert_eq!(
-                base64url::decode(token.rsplit('.').next().unwrap())
-                    .unwrap()
-                    .len(),
-                variant.signature_len()
+            let signature_len = base64url::decode(token.rsplit('.').next().unwrap())
+                .unwrap()
+                .len();
+            let (minimum, maximum) = variant.signature_len_bounds();
+            assert!(
+                (minimum..=maximum).contains(&signature_len),
+                "{} signature length is outside draft-07 bounds",
+                variant.name()
             );
         }
+    });
+}
+
+#[test]
+fn es384_composite_exercises_detached_unencoded_general_and_jwt_paths() {
+    with_large_stack(|| {
+        use jose_rs::jws::json::{GeneralJwkSigner, SignaturePolicy};
+        use jose_rs::jws::{SignOptions, VerifyOptions};
+        use jose_rs::jwt::{Claims, Validation};
+
+        let mut es384 = generate_composite_mldsa(Variant::MlDsa65Es384).unwrap();
+        es384.kid = Some(jose_rs::jwk::thumbprint::thumbprint_sha256(&es384).unwrap());
+        let es384_public = es384.to_public_jwk();
+
+        let mut unencoded_header = JoseHeader::new(Variant::MlDsa65Es384.name());
+        unencoded_header.kid.clone_from(&es384.kid);
+        unencoded_header.crit = Some(vec!["b64".into()]);
+        unencoded_header
+            .extra
+            .insert("b64".into(), serde_json::Value::Bool(false));
+        let options = SignOptions::new().with_b64(false);
+        let detached = jws::json::sign_flattened_detached_with_jwk_opts(
+            &es384,
+            PAYLOAD,
+            &unencoded_header,
+            None,
+            &options,
+        )
+        .unwrap();
+        assert!(detached.payload.is_none());
+        assert_eq!(
+            jws::json::verify_flattened_detached_with_jwk(&es384_public, &detached, PAYLOAD)
+                .unwrap(),
+            PAYLOAD
+        );
+        assert!(jws::json::verify_flattened_detached_with_jwk(
+            &es384_public,
+            &detached,
+            b"altered"
+        )
+        .is_err());
+
+        let mut ed25519 = generate_composite_mldsa(Variant::MlDsa44Ed25519).unwrap();
+        ed25519.kid = Some(jose_rs::jwk::thumbprint::thumbprint_sha256(&ed25519).unwrap());
+        let ed25519_public = ed25519.to_public_jwk();
+        let mut es384_header = JoseHeader::new(Variant::MlDsa65Es384.name());
+        es384_header.kid.clone_from(&es384.kid);
+        let mut ed25519_header = JoseHeader::new(Variant::MlDsa44Ed25519.name());
+        ed25519_header.kid.clone_from(&ed25519.kid);
+        let entries = [
+            GeneralJwkSigner::new(&es384, &es384_header),
+            GeneralJwkSigner::new(&ed25519, &ed25519_header),
+        ];
+        let general = jws::json::sign_general_with_jwks(&entries, PAYLOAD, true).unwrap();
+        let report = jws::json::verify_general_with_jwks(
+            &[&es384_public, &ed25519_public],
+            &general,
+            None,
+            &VerifyOptions::new(),
+            SignaturePolicy::All,
+        )
+        .unwrap();
+        assert_eq!(report.payload.as_deref(), Some(PAYLOAD));
+        assert!(report.results.iter().all(|result| result.verified));
+
+        let claims = Claims {
+            sub: Some("draft-07".into()),
+            ..Claims::default()
+        };
+        let jwt = jose_rs::jwt::encode_with_jwk(&es384, &es384_header, &claims).unwrap();
+        let decoded = jose_rs::jwt::decode_with_jwk(
+            &es384_public,
+            &jwt,
+            &Validation::signature_only().with_allowed_algorithms(vec![JwsAlgorithm::MlDsa65Es384]),
+        )
+        .unwrap();
+        assert_eq!(decoded.sub.as_deref(), Some("draft-07"));
+
+        let denied = Validation::signature_only()
+            .with_allowed_algorithms(vec![JwsAlgorithm::MlDsa44Ed25519]);
+        assert!(jose_rs::jwt::decode_with_jwk(&es384_public, &jwt, &denied).is_err());
     });
 }
 

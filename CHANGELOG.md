@@ -4,6 +4,29 @@ All notable changes to `jose-rs` from the `0.5.0` release onward are documented 
 
 ## [Unreleased]
 
+### Added
+
+- Add draft-07 `ML-DSA-65-ES384` composite signatures through AKP JWK,
+  compact/JSON JWS, detached RFC 7797 payloads, and JWT paths.
+- Pin all five Appendix A.1 vectors from
+  `draft-ietf-jose-pq-composite-sigs-07` and record the boundary in ADR 0051.
+
+### Changed
+
+- **Source and wire breaking:** replace the six draft-03 composites with the
+  five draft-07 combinations backed by kryptering 0.8.0 and RFC 10073.
+  `ML-DSA-65-Ed25519` and `ML-DSA-87-Ed448` are removed; exhaustive
+  `JwsAlgorithm` matches must add `MlDsa65Es384` and remove those variants.
+- ECDSA composite public keys now use uncompressed X9.62 points, private keys
+  use exact DER `ECPrivateKey`, and signature components use variable-length
+  canonical DER. Draft-03 ECDSA keys and signatures are not retried.
+
+### Security
+
+- Deployments upgrading composite ECDSA keys must generate fresh keys and new
+  thumbprint-derived `kid` values. The retained `alg` names do not identify a
+  draft revision, so draft-03 and draft-07 verification cannot be mixed safely.
+
 ## [0.13.1] - 2026-11-27
 
 ### Changed

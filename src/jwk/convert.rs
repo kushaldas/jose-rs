@@ -127,9 +127,7 @@ fn check_alg_kty_consistency(jwk: &Jwk) -> Result<()> {
         "EdDSA" | "Ed25519" | "Ed448" => &["OKP"],
         // Post-quantum ML-DSA and composite ML-DSA.
         "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" | "ML-DSA-44-ES256" | "ML-DSA-65-ES256"
-        | "ML-DSA-87-ES384" | "ML-DSA-44-Ed25519" | "ML-DSA-65-Ed25519" | "ML-DSA-87-Ed448" => {
-            &["AKP"]
-        }
+        | "ML-DSA-65-ES384" | "ML-DSA-87-ES384" | "ML-DSA-44-Ed25519" => &["AKP"],
         // JWE key wrap (RFC 3394 and AES-GCM), direct, PBES2 — all symmetric.
         "A128KW" | "A192KW" | "A256KW" | "A128GCMKW" | "A192GCMKW" | "A256GCMKW" | "dir"
         | "PBES2-HS256+A128KW" | "PBES2-HS384+A192KW" | "PBES2-HS512+A256KW" => &["oct"],
@@ -142,7 +140,7 @@ fn check_alg_kty_consistency(jwk: &Jwk) -> Result<()> {
         "A128GCM" | "A192GCM" | "A256GCM" | "A128CBC-HS256" | "A192CBC-HS384" | "A256CBC-HS512" => {
             &["oct"]
         }
-        _ => &[], // unknown alg: don't enforce
+        _ => &[], // Unknown alg: conversion still refuses unsupported operations.
     };
 
     if !expected_kty.is_empty() && !expected_kty.contains(&kty) {
@@ -989,9 +987,9 @@ fn oct_to_jwk(bytes: &[u8]) -> Result<Jwk> {
 
 // ── AKP (post-quantum and composite ML-DSA) ────────────────────────────
 //
-// draft-ietf-cose-dilithium: `kty="AKP"` with base64url members `pub`
+// RFC 9964: `kty="AKP"` with base64url members `pub`
 // (the raw FIPS 204 public key bytes) and `priv` (the 32-byte seed).
-// draft-ietf-jose-pq-composite-sigs-03 uses the same members for raw
+// draft-ietf-jose-pq-composite-sigs-07 uses the same members for RFC 10073
 // aggregate keys. Pure ML-DSA is translated to kryptering's DER-backed
 // representation; composite keys remain in the draft's aggregate encoding.
 
@@ -1169,10 +1167,9 @@ fn composite_variant_from_name(name: &str) -> Option<kryptering::CompositeMlDsaV
     match name {
         "ML-DSA-44-ES256" => Some(Variant::MlDsa44Es256),
         "ML-DSA-65-ES256" => Some(Variant::MlDsa65Es256),
+        "ML-DSA-65-ES384" => Some(Variant::MlDsa65Es384),
         "ML-DSA-87-ES384" => Some(Variant::MlDsa87Es384),
         "ML-DSA-44-Ed25519" => Some(Variant::MlDsa44Ed25519),
-        "ML-DSA-65-Ed25519" => Some(Variant::MlDsa65Ed25519),
-        "ML-DSA-87-Ed448" => Some(Variant::MlDsa87Ed448),
         _ => None,
     }
 }

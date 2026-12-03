@@ -392,6 +392,21 @@ fn replay_jws_verify(bytes: &[u8]) {
     let _ = jose_rs::jws::compact::verify(verifier.as_ref(), text);
 }
 
+#[cfg(feature = "post-quantum")]
+fn replay_jws_verify_composite(bytes: &[u8]) {
+    use std::sync::OnceLock;
+
+    static KEY: OnceLock<Jwk> = OnceLock::new();
+    let key = KEY.get_or_init(|| {
+        jose_rs::jwk::generate_composite_mldsa(kryptering::CompositeMlDsaVariant::MlDsa44Es256)
+            .expect("draft-07 composite replay key generation")
+            .to_public_jwk()
+    });
+    if let Ok(token) = std::str::from_utf8(bytes) {
+        let _ = jose_rs::jws::compact::verify_with_jwk(key, token);
+    }
+}
+
 /// The `jwe_decrypt` harness's sequence, mirrored (fixed 32-byte `dir` CEK).
 fn replay_jwe_compact(bytes: &[u8]) {
     let Ok(text) = std::str::from_utf8(bytes) else {
@@ -591,6 +606,14 @@ fn replay_jws_header_corpus() {
 fn replay_jws_verify_corpus() {
     let inputs = drive("jws_verify", replay_jws_verify);
     assert!(inputs > 100, "only {inputs} inputs replayed");
+}
+
+#[cfg(feature = "post-quantum")]
+#[test]
+fn replay_jws_verify_composite_corpus() {
+    for (_name, bytes) in seeds_for("jws_verify_composite") {
+        replay_jws_verify_composite(&bytes);
+    }
 }
 
 #[test]

@@ -2,8 +2,8 @@
 
 Round-trips JWS compact / JWT / JWE compact / **JWE flattened JSON** between this
 crate and the npm `jose` package ([panva/jose](https://github.com/panva/jose))
-and Python's jwcrypto 1.6.1, with emphasis on **ML-DSA** (FIPS 204,
-`draft-ietf-cose-dilithium`), plus custom-protected-header and
+and Python's jwcrypto 1.6.1, with emphasis on **ML-DSA** (FIPS 204 and
+RFC 9964), plus custom-protected-header and
 duplicate-header-member cells.
 
 The CI job (`.github/workflows/interop.yml`) is **non-blocking** —
@@ -400,7 +400,7 @@ Algorithm identifiers are the **exact JOSE strings**: `ML-DSA-44`, `ML-DSA-65`,
 
 ## Wire-format summary (what we're really testing)
 
-Per `draft-ietf-cose-dilithium-11`, ML-DSA keys live under `kty="AKP"`
+Per RFC 9964, ML-DSA keys live under `kty="AKP"`
 ("Algorithm Key Pair") with:
 
 - `alg`: `ML-DSA-44` / `ML-DSA-65` / `ML-DSA-87`
