@@ -5,8 +5,20 @@ use jose_rs::{base64url, jws, JoseHeader, JwsAlgorithm};
 use kryptering::CompositeMlDsaVariant as Variant;
 use serde::Deserialize;
 
-const DRAFT: &str = include_str!("../specs/draft-ietf-jose-pq-composite-sigs-07.html");
+const DRAFT_VECTORS: &str = include_str!("fixtures/composite-draft-07.json");
 const PAYLOAD: &[u8] = b"It's a dangerous business, Frodo, going out your door.";
+
+const DRAFT_SOURCE: &str =
+    "https://datatracker.ietf.org/doc/html/draft-ietf-jose-pq-composite-sigs-07#appendix-A.1";
+const DRAFT_SNAPSHOT_SHA256: &str =
+    "b9a8a5502498b3ff89134496eb23e3c4787da8f6736e44d4d60bf66a6c868687";
+
+#[derive(Deserialize)]
+struct DraftJoseFixtures {
+    source: String,
+    snapshot_sha256: String,
+    vectors: Vec<DraftJoseVector>,
+}
 
 #[derive(Deserialize)]
 struct DraftJoseVector {
@@ -25,48 +37,17 @@ fn variant(name: &str) -> Variant {
     }
 }
 
-fn unfold_rfc8792(text: &str) -> String {
-    let text = &text[text.find('{').expect("JSON object in appendix figure")..];
-    let mut unfolded = String::new();
-    let mut continuation = false;
-    for raw_line in text.lines() {
-        let line = if continuation {
-            raw_line.trim_start()
-        } else {
-            raw_line
-        };
-        if let Some(prefix) = line.strip_suffix('\\') {
-            unfolded.push_str(prefix);
-            continuation = true;
-        } else {
-            unfolded.push_str(line);
-            unfolded.push('\n');
-            continuation = false;
-        }
-    }
-    unfolded
-}
-
 fn jose_vectors() -> Vec<DraftJoseVector> {
-    let section = DRAFT
-        .split_once("<section id=\"appendix-A.1\">")
-        .expect("JOSE appendix")
-        .1
-        .split_once("<section id=\"appendix-A.2\">")
-        .expect("COSE appendix")
-        .0;
-    let mut remaining = section;
-    let mut vectors = Vec::new();
-
-    while let Some((_, after_pre)) = remaining.split_once("<pre>") {
-        let (figure, after_figure) = after_pre.split_once("</pre>").expect("complete figure");
-        let object = unfold_rfc8792(figure);
-        vectors.push(serde_json::from_str(&object).expect("valid appendix JSON"));
-        remaining = after_figure;
-    }
-
-    assert_eq!(vectors.len(), 5, "all five JOSE examples must be found");
-    vectors
+    let fixture: DraftJoseFixtures =
+        serde_json::from_str(DRAFT_VECTORS).expect("valid draft-07 fixture JSON");
+    assert_eq!(fixture.source, DRAFT_SOURCE);
+    assert_eq!(fixture.snapshot_sha256, DRAFT_SNAPSHOT_SHA256);
+    assert_eq!(
+        fixture.vectors.len(),
+        5,
+        "all five JOSE examples must be pinned"
+    );
+    fixture.vectors
 }
 
 fn with_large_stack(test: impl FnOnce() + Send + 'static) {

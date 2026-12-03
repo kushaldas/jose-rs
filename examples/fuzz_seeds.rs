@@ -52,6 +52,9 @@ const DIR_KEY_BYTES: [u8; 32] = [0x5a; 32];
 /// Fixed HMAC key for JWK Set seeds; public by construction.
 const HMAC_KEY: &str = "fuzz-hmac-key-0000000000000000000000000";
 
+/// Focused Appendix A.1 vectors extracted from the reviewed draft-07 snapshot.
+const DRAFT07_JOSE_VECTORS: &str = include_str!("../tests/fixtures/composite-draft-07.json");
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let check = std::env::args().any(|arg| arg == "--check");
     let composite_only = std::env::args().any(|arg| arg == "--composite-only");
@@ -68,8 +71,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if composite_only {
         composite_token_seeds(&out)?;
-        println!("wrote draft-07 composite seeds to {}", out.display());
-        return Ok(());
+        if !check {
+            println!("wrote draft-07 composite seeds to {}", out.display());
+            return Ok(());
+        }
+
+        let target = "jws_verify_composite";
+        let drift = diff_trees(&corpus.join(target), &out.join(target))?;
+        return finish_check(drift, &out);
     }
 
     key_file_seeds(&root, &out)?;
@@ -85,7 +94,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let drift = diff_trees(&corpus, &out)?;
-    let _ = fs::remove_dir_all(&out);
+    finish_check(drift, &out)
+}
+
+fn finish_check(drift: Vec<String>, generated: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = fs::remove_dir_all(generated);
     if drift.is_empty() {
         println!("fuzz seeds are up to date");
         return Ok(());
@@ -105,41 +118,14 @@ fn ed448_jwk() -> Result<Jwk, Box<dyn std::error::Error>> {
 }
 
 fn draft07_composite_jws() -> Result<String, Box<dyn std::error::Error>> {
-    let draft = include_str!("../specs/draft-ietf-jose-pq-composite-sigs-07.html");
-    let jose = draft
-        .split_once("<section id=\"appendix-A.1\">")
-        .ok_or("draft-07 JOSE appendix is missing")?
-        .1;
-    let figure = jose
-        .split_once("<pre>")
-        .ok_or("draft-07 first JOSE figure is missing")?
-        .1
-        .split_once("</pre>")
-        .ok_or("draft-07 first JOSE figure is incomplete")?
-        .0;
-    let figure = &figure[figure.find('{').ok_or("draft-07 figure has no JSON")?..];
-    let mut object = String::new();
-    let mut continuation = false;
-    for raw_line in figure.lines() {
-        let line = if continuation {
-            raw_line.trim_start()
-        } else {
-            raw_line
-        };
-        if let Some(prefix) = line.strip_suffix('\\') {
-            object.push_str(prefix);
-            continuation = true;
-        } else {
-            object.push_str(line);
-            object.push('\n');
-            continuation = false;
-        }
-    }
-    let vector: serde_json::Value = serde_json::from_str(&object)?;
-    Ok(vector
-        .get("jws")
+    let fixture: serde_json::Value = serde_json::from_str(DRAFT07_JOSE_VECTORS)?;
+    Ok(fixture
+        .get("vectors")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|vectors| vectors.first())
+        .and_then(|vector| vector.get("jws"))
         .and_then(serde_json::Value::as_str)
-        .ok_or("draft-07 figure has no JWS")?
+        .ok_or("draft-07 fixture has no first JWS")?
         .to_owned())
 }
 
