@@ -2,7 +2,7 @@
 
 All notable changes to `jose-rs` from the `0.5.0` release onward are documented here.
 
-## [Unreleased]
+## [0.14.0] - 2026-12-03
 
 ### Added
 
